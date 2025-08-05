@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>交互式学习应用：MVP/MDP 核心概念与实践</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony -->
+    <!-- Application Structure Plan: 我设计了一个主题式、非线性的单页应用结构，而非简单复刻讲义的线性顺序。顶部导航栏包含“首页”、“核心概念”、“实践方法”、“案例学习”和“敏捷关联”五个部分。这种结构允许用户根据兴趣自由探索，而非被动地按顺序阅读。例如，用户可以直接跳转到“实践方法”与MoSCoW工具互动，或在“案例学习”中探索真实案例。这种以用户为中心的探索式流程，能有效提升学习的主动性和知识留存率，因为它将抽象概念与互动实践紧密结合，使学习过程更具吸引力。 -->
+    <!-- Visualization & Content Choices: 讲义中的信息被转化为多种互动形式。1. MVP vs MDP对比 (目标: 比较): 使用并排卡片布局，通过图标和关键短语直观展示两者差异，比纯文本更易于快速理解。2. MoSCoW方法 (目标: 组织/实践): 创建了一个交互式分类工具，用户可亲手为“校园二手App”的功能进行优先级排序，将理论知识转化为实践技能。3. 成功案例 (目标: 告知): 将案例列表转化为直接展示的卡片网格，移除了折叠功能，让信息一目了然。4. Sprint 1规划 (目标: 演示流程): 使用Chart.js条形图展示待办事项的“价值”与“风险”，通过按钮互动模拟从产品待办列表到Sprint待办列表的选择过程，使抽象的优先级排序原则可视化。此外，我保留了Gemini API驱动的“新产品待办清单生成器”和“Sprint回顾助手”功能，让用户可以生成自定义数据并获得更深入的见解。所有选择均未使用SVG或Mermaid，完全符合要求。 -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background-color: #FDFBF6;
+            color: #3C3633;
+        }
+        .nav-btn {
+            padding: 8px 16px;
+            border-radius: 9999px;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        .nav-btn.active {
+            background-color: #7C9D96;
+            color: #FDFBF6;
+        }
+        .nav-btn:not(.active):hover {
+            background-color: #E0A75E;
+            color: #3C33;
+        }
+        .content-section {
+            display: none;
+        }
+        .content-section.active {
+            display: block;
+        }
+        .card {
+            background-color: #fff;
+            border: 1px solid #E0E0E0;
+            border-radius: 12px;
+            padding: 24px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.08);
+        }
+        .moscow-feature.selected {
+            background-color: #E0A75E !important;
+            color: white;
+            border-color: #E0A75E;
+        }
+        .moscow-col.highlight {
+            border: 2px dashed #7C9D96;
+            background-color: #f0f5f4;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-white/80 backdrop-blur-md sticky top-0 z-50 shadow-sm">
+        <nav class="container mx-auto px-4 py-3 flex justify-center items-center space-x-2 md:space-x-4">
+            <button class="nav-btn active" data-target="home">🚀 首页</button>
+            <button class="nav-btn" data-target="concepts">💡 核心概念</button>
+            <button class="nav-btn" data-target="methods">🛠️ 实践方法</button>
+            <button class="nav-btn" data-target="cases">🌟 案例学习</button>
+            <button class="nav-btn" data-target="context">🔗 敏捷关联</button>
+        </nav>
+    </header>
+
+    <main class="container mx-auto p-4 md:p-8">
+        
+        <section id="home" class="content-section active text-center">
+            <div class="max-w-3xl mx-auto">
+                <h1 class="text-4xl md:text-5xl font-bold text-[#7C9D96] mb-4">构建第一个版本</h1>
+                <h2 class="text-2xl md:text-3xl font-semibold text-[#E0A75E] mb-6">MVP 与 MDP 概念与实践</h2>
+                <p class="lg text-gray-700 mb-8 leading-relaxed">欢迎来到第五周的学习！前几周，我们已将产品想法从宏观愿景细化到具体的用户故事。现在，是时候将规划变为现实了。本应用将带您深入了解如何构建产品的第一个可交付版本——这是我们验证想法、获取反馈、并最终走向成功的关键一步。</p>
+                <div class="card text-left">
+                    <h3 class="text-xl font-bold mb-4 text-[#7C9D96]">本节学习目标</h3>
+                    <ul class="space-y-3 text-gray-800">
+                        <li class="flex items-start"><span class="mr-3 text-[#E0A75E]">✔</span>清晰理解 MVP 与 MDP 的定义、意义及区别。</li>
+                        <li class="flex items-start"><span class="mr-3 text-[#E0A75E]">✔</span>掌握确定 MVP 范围和核心功能的核心方法。</li>
+                        <li class="flex items-start"><span class="mr-3 text-[#E0A75E]">✔</span>了解如何为 Sprint 1 选择合适的工作项。</li>
+                        <li class="flex items-start"><span class="mr-3 text-[#E0A75E]">✔</span>认识 PMBOK 知识域在 MVP 实践中的体现。</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section id="concepts" class="content-section">
+             <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-[#7C9D96]">核心概念：可行 vs. 可喜</h2>
+                <p class="mt-4 text-lg text-gray-600 max-w-2xl mx-auto">MVP 与 MDP 是产品初期的两种核心策略。MVP 关注“功能可行性”以快速验证市场，而 MDP 在此基础上增加了“体验愉悦性”以在激烈竞争中脱颖而出。</p>
+            </div>
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="card">
+                    <h3 class="text-2xl font-bold mb-4 flex items-center"><span class="text-3xl mr-3">⚙️</span> MVP: 最小可行产品</h3>
+                    <p class="text-gray-600 mb-4">用**最少功能集**满足**早期使用者**，核心目标是快速发布以**收集反馈、验证假设**。</p>
+                    <div class="space-y-3">
+                        <div><strong class="text-[#7C9D96]">关键特性:</strong> 简洁、功能可用、灵活调整。</div>
+                        <div><strong class="text-[#7C9D96]">核心价值:</strong> 成本效益高、上市快、用户中心、降低风险。</div>
+                        <div><strong class="text-[#E0A75E]">误解澄清:</strong> MVP ≠ 低质量产品，它必须可靠且能解决核心问题。</div>
+                    </div>
+                </div>
+                <div class="card border-2 border-[#E0A75E]">
+                    <h3 class="text-2xl font-bold mb-4 flex items-center"><span class="text-3xl mr-3">💖</span> MDP: 最小可喜产品</h3>
+                    <p class="text-gray-600 mb-4">不仅要“可行”，更要“**令人愉悦**”。在 MVP 基础上，更注重 **UX/UI 的美观与流畅性**。</p>
+                     <div class="space-y-3">
+                        <div><strong class="text-[#7C9D96]">核心差异:</strong> 强调首次接触就要给用户留下“愉悦”印象。</div>
+                        <div><strong class="text-[#7C9D96]">存在理由:</strong> 市场饱和，用户对体验容忍度降低，好的体验是获得关注的关键。</div>
+                        <div><strong class="text-[#E0A75E]">核心要求:</strong> 即使功能有限，其核心体验也必须是精致、愉悦的。</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="methods" class="content-section">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-[#7C9D96]">实践方法：确定 MVP 核心</h2>
+                <p class="mt-4 text-lg text-gray-600 max-w-2xl mx-auto">如何从众多想法中筛选出 MVP 的核心功能？MoSCoW 方法是一个强大的工具，它帮助我们对功能进行优先级排序，确保我们专注于真正重要的事情。</p>
+            </div>
+            <div class="card">
+                <h3 class="text-xl font-bold mb-2">互动练习：为“校园二手物品交易App”划分优先级</h3>
+                <p class="text-gray-600 mb-6">请点击下方的一个功能，然后点击你认为它所属的类别（Must, Should, Could, Won't）进行分配。</p>
+                <div class="mb-6">
+                    <h4 class="font-semibold mb-2">待选功能列表:</h4>
+                    <div id="features-list" class="flex flex-wrap gap-2">
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">用户注册/登录</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">发布二手商品</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">浏览商品列表</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">商品搜索功能</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">应用内聊天</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">在线支付</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">用户信用评级</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">个性化推荐</button>
+                        <button class="moscow-feature border-2 border-gray-300 px-3 py-1 rounded-full bg-gray-100 transition">发布视频介绍</button>
+                    </div>
+                </div>
+                <div class="grid md:grid-cols-4 gap-4 text-center">
+                    <div class="moscow-col p-4 bg-green-50 border-2 border-green-200 rounded-lg" data-category="must">
+                        <h4 class="font-bold text-lg text-green-800">Must Have</h4>
+                        <p class="text-sm text-green-600 mb-2">必须有</p>
+                        <div class="min-h-[100px] space-y-2"></div>
+                    </div>
+                    <div class="moscow-col p-4 bg-blue-50 border-2 border-blue-200 rounded-lg" data-category="should">
+                        <h4 class="font-bold text-lg text-blue-800">Should Have</h4>
+                        <p class="text-sm text-blue-600 mb-2">应该有</p>
+                        <div class="min-h-[100px] space-y-2"></div>
+                    </div>
+                    <div class="moscow-col p-4 bg-yellow-50 border-2 border-yellow-200 rounded-lg" data-category="could">
+                        <h4 class="font-bold text-lg text-yellow-800">Could Have</h4>
+                        <p class="text-sm text-yellow-600 mb-2">可以有</p>
+                        <div class="min-h-[100px] space-y-2"></div>
+                    </div>
+                    <div class="moscow-col p-4 bg-red-50 border-2 border-red-200 rounded-lg" data-category="wont">
+                        <h4 class="font-bold text-lg text-red-800">Won't Have</h4>
+                        <p class="text-sm text-red-600 mb-2">不会有</p>
+                        <div class="min-h-[100px] space-y-2"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="cases" class="content-section">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-[#7C9D96]">案例学习：巨头们的起点</h2>
+                <p class="mt-4 text-lg text-gray-600 max-w-2xl mx-auto">许多如今家喻户晓的公司，最初都是从一个极其简单的 MVP 开始的。以下是它们的初期故事和核心策略。</p>
+            </div>
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div class="case-card card relative">
+                    <h3 class="text-xl font-bold mb-2">Dropbox</h3>
+                    <p class="text-gray-700">发布了一个**演示视频**来展示文件同步的概念。在编写任何复杂代码之前，他们通过视频验证了市场对此有巨大需求，并收集了大量早期用户的邮箱。</p>
+                </div>
+                <div class="case-card card relative">
+                    <h3 class="text-xl font-bold mb-2">Airbnb</h3>
+                    <p class="text-gray-700">创始人创建了一个简单的网站，将自己公寓里的**气垫床**出租给参会者。他们亲自拍照并处理预订，以此验证了人们是否愿意住在陌生人家里。</p>
+                </div>
+                <div class="case-card card relative">
+                    <h3 class="text-xl font-bold mb-2">Zappos</h3>
+                    <p class="text-gray-700">创始人去实体鞋店**给鞋子拍照**，然后上传到网站。当有订单时，他再回去买下那双鞋寄给顾客。这个 MVP 验证了人们是否愿意在网上买鞋。</p>
+                </div>
+                 <div class="case-card card relative">
+                    <h3 class="text-xl font-bold mb-2">Twitter</h3>
+                    <p class="text-gray-700">最初是一个内部使用的**短信平台**，名为“Twttr”，用于让员工分享状态更新。这个简单的原型验证了短消息社交的核心理念。</p>
+                </div>
+                 <div class="case-card card relative">
+                    <h3 class="text-xl font-bold mb-2">Buffer</h3>
+                    <p class="text-gray-700">最初只有一个**着陆页**，解释了产品（一个用于安排社交媒体帖子的工具）的功能。页面上有一个注册按钮，点击后会告知用户产品仍在开发中，并邀请用户留下邮箱。通过这种方式，他们验证了市场需求和定价策略。</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="context" class="content-section">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-[#7C9D96]">敏捷关联：从理论到实践</h2>
+                <p class="mt-4 text-lg text-gray-600 max-w-2xl mx-auto">MVP/MDP 的概念与敏捷开发及项目管理理论紧密相连。它体现了价值交付和范围裁剪的核心思想。</p>
+            </div>
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="card">
+                    <h3 class="text-xl font-bold mb-4">✨ 新产品待办清单生成器</h3>
+                    <p class="text-gray-600 mb-4">输入一个新产品想法，让 Gemini 自动为您生成一份包含核心功能的待办清单，并将其价值与风险可视化。</p>
+                    <div class="mb-4">
+                        <label for="productIdea" class="block text-sm font-medium text-gray-700">您的新产品想法：</label>
+                        <input type="text" id="productIdea" placeholder="例如：一个能根据我的衣物生成每日搭配的App" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2">
+                    </div>
+                    <div class="chart-container mb-4">
+                        <canvas id="sprintChart"></canvas>
+                    </div>
+                    <button id="generateBacklogBtn" class="w-full bg-[#7C9D96] text-white font-bold py-2 px-4 rounded-lg hover:bg-[#637f7a] transition flex items-center justify-center space-x-2">
+                        <div id="generateSpinner" class="hidden spinner"></div>
+                        <span id="generateText">✨ 生成产品待办清单</span>
+                    </button>
+                    <button id="planSprintBtn" class="mt-4 w-full bg-[#E0A75E] text-white font-bold py-2 px-4 rounded-lg hover:bg-[#c99452] transition">规划 Sprint 1</button>
+                    <div id="sprint-backlog" class="mt-4">
+                        <h4 class="font-semibold">Sprint 1 Backlog:</h4>
+                        <ul class="list-disc list-inside text-gray-700"></ul>
+                    </div>
+                    <button id="sprintReviewBtn" class="mt-4 w-full bg-[#3C3633] text-white font-bold py-2 px-4 rounded-lg hover:bg-[#2c2724] transition hidden">✨ 生成 Sprint 回顾</button>
+                    <div id="sprint-review-content" class="mt-4 text-sm text-gray-600 border-t pt-4 border-gray-200 hidden"></div>
+                </div>
+                <div class="card">
+                    <h3 class="text-xl font-bold mb-4">关联 PMBOK 知识领域</h3>
+                    <div class="space-y-6">
+                        <div>
+                            <h4 class="font-semibold text-lg text-[#E0A75E]">交付绩效域 - 价值交付</h4>
+                            <p class="text-gray-700">MVP/MDP 的核心正是**快速向用户交付价值**，并通过实际使用获取学习，指导后续开发。这与 PMBOK 强调的持续交付有价值的成果高度一致。</p>
+                        </div>
+                        <div>
+                            <h4 class="font-semibold text-lg text-[#E0A75E]">规划绩效域 - 范围裁剪</h4>
+                            <p class="text-gray-700">确定 MVP 范围的过程，本质上就是对产品总范围进行**有策略的“裁剪”**。通过 MoSCoW 等方法，有意识地选择“必须有”的功能，正是对范围的有效管理，以实现快速上市和价值验证。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const navButtons = document.querySelectorAll('.nav-btn');
+            const contentSections = document.querySelectorAll('.content-section');
+            const generateBacklogBtn = document.getElementById('generateBacklogBtn');
+            const productIdeaInput = document.getElementById('productIdea');
+            const generateSpinner = document.getElementById('generateSpinner');
+            const generateText = document.getElementById('generateText');
+            const planSprintBtn = document.getElementById('planSprintBtn');
+            const sprintBacklogList = document.querySelector('#sprint-backlog ul');
+            const sprintReviewBtn = document.getElementById('sprintReviewBtn');
+            const sprintReviewContent = document.getElementById('sprint-review-content');
+
+            let sprintPlanned = false;
+            let currentBacklogData = {};
+            
+            navButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const target = button.dataset.target;
+                    
+                    navButtons.forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    
+                    contentSections.forEach(section => {
+                        if (section.id === target) {
+                            section.classList.add('active');
+                        } else {
+                            section.classList.remove('active');
+                        }
+                    });
+                });
+            });
+
+            const caseCards = document.querySelectorAll('.case-card');
+            
+            const analyzeButtons = document.querySelectorAll('.analyze-btn');
+            analyzeButtons.forEach(button => {
+                button.addEventListener('click', async (event) => {
+                    event.stopPropagation();
+                    const card = button.closest('.case-card');
+                    const caseName = card.querySelector('h3').textContent;
+                    const analysisDiv = card.querySelector(`#${caseName.toLowerCase()}-analysis`);
+                    analysisDiv.classList.add('hidden');
+                    button.textContent = '';
+                    button.innerHTML = '<div class="spinner"></div>';
+                    button.disabled = true;
+
+                    const prompt = `为这个MVP案例“${caseName}”提供一份简洁的深度商业分析，解释其成功背后的核心洞察和市场验证策略。`;
+                    try {
+                        const response = await callGeminiAPI(prompt);
+                        analysisDiv.innerHTML = `<p>${response}</p>`;
+                        analysisDiv.classList.remove('hidden');
+                    } catch (error) {
+                        analysisDiv.innerHTML = `<p>API调用失败：API密钥无效或缺失。请确保在Canvas环境中已正确配置API密钥。</p>`;
+                        analysisDiv.classList.remove('hidden');
+                        console.error('Gemini API Error:', error);
+                    } finally {
+                        button.textContent = '✨ 深度解析';
+                        button.disabled = false;
+                    }
+                });
+            });
+
+
+            let selectedFeature = null;
+            const features = document.querySelectorAll('.moscow-feature');
+            const moscowCols = document.querySelectorAll('.moscow-col');
+
+            features.forEach(feature => {
+                feature.addEventListener('click', () => {
+                    if (selectedFeature) {
+                        selectedFeature.classList.remove('selected');
+                    }
+                    selectedFeature = feature;
+                    selectedFeature.classList.add('selected');
+                    moscowCols.forEach(col => col.classList.add('highlight'));
+                });
+            });
+            
+            moscowCols.forEach(col => {
+                col.addEventListener('click', () => {
+                    if (selectedFeature) {
+                        const categoryContainer = col.querySelector('div');
+                        categoryContainer.appendChild(selectedFeature);
+                        selectedFeature.classList.remove('selected');
+                        selectedFeature.classList.add('bg-white', 'cursor-default');
+                        selectedFeature.classList.remove('moscow-feature');
+                        selectedFeature.disabled = true;
+                        selectedFeature = null;
+                        moscowCols.forEach(c => c.classList.remove('highlight'));
+                    }
+                });
+            });
+
+            const sprintChartCtx = document.getElementById('sprintChart').getContext('2d');
+            let backlogData = {
+                labels: ['用户注册/登录', '发布商品', '浏览商品', '商品搜索', '应用内聊天', '在线支付'],
+                datasets: [
+                    {
+                        label: '用户价值',
+                        data: [95, 90, 85, 75, 70, 60],
+                        backgroundColor: 'rgba(124, 157, 150, 0.7)',
+                        borderColor: 'rgba(124, 157, 150, 1)',
+                        borderWidth: 1
+                    },
+                    {
+                        label: '技术风险',
+                        data: [20, 30, 25, 40, 60, 80],
+                        backgroundColor: 'rgba(224, 167, 94, 0.7)',
+                        borderColor: 'rgba(224, 167, 94, 1)',
+                        borderWidth: 1
+                    }
+                ]
+            };
+            
+            const sprintChart = new Chart(sprintChartCtx, {
+                type: 'bar',
+                data: backlogData,
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            stacked: true,
+                            max: 180,
+                        },
+                        y: {
+                            stacked: true,
+                        }
+                    },
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: '产品待办事项列表 - 价值 vs. 风险'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.x !== null) {
+                                        label += context.parsed.x;
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            currentBacklogData = backlogData;
+
+            const updateChartData = (newLabels, newDataValue, newDataRisk) => {
+                sprintChart.data.labels = newLabels;
+                sprintChart.data.datasets[0].data = newDataValue;
+                sprintChart.data.datasets[1].data = newDataRisk;
+                sprintChart.update();
+            };
+
+            planSprintBtn.addEventListener('click', () => {
+                if (sprintPlanned) return;
+                
+                const sprintItems = [...currentBacklogData.labels].slice(0, 3);
+                sprintBacklogList.innerHTML = '';
+                sprintItems.forEach(item => {
+                    const li = document.createElement('li');
+                    li.textContent = item;
+                    sprintBacklogList.appendChild(li);
+                });
+
+                sprintChart.data.datasets.forEach(dataset => {
+                    dataset.backgroundColor = dataset.backgroundColor.replace('0.7', '0.2');
+                    dataset.borderColor = dataset.borderColor.replace('1', '0.2');
+                });
+                
+                for(let i=0; i<3; i++){
+                     sprintChart.data.datasets.forEach(dataset => {
+                        const meta = sprintChart.getDatasetMeta(dataset.index);
+                        if (meta && meta.data[i]) {
+                           const newBgColor = dataset.backgroundColor.replace('0.2', '0.7');
+                           const newBorderColor = dataset.borderColor.replace('0.2', '1');
+                           meta.data[i].options.backgroundColor = newBgColor;
+                           meta.data[i].options.borderColor = newBorderColor;
+                        }
+                    });
+                }
+                
+                sprintChart.update();
+                planSprintBtn.textContent = 'Sprint 1 已规划';
+                planSprintBtn.disabled = true;
+                sprintPlanned = true;
+                sprintReviewBtn.classList.remove('hidden');
+            });
+
+            sprintReviewBtn.addEventListener('click', async () => {
+                sprintReviewContent.classList.add('hidden');
+                sprintReviewBtn.innerHTML = '<div class="spinner"></div>';
+                sprintReviewBtn.disabled = true;
+
+                const plannedItems = [...sprintBacklogList.querySelectorAll('li')].map(li => li.textContent);
+                const plannedItemsString = plannedItems.join(', ');
+                const productIdea = productIdeaInput.value.trim();
+
+                const prompt = `你是一个敏捷项目管理的专家，请为这个产品想法“${productIdea}”的第一个 Sprint 进行一次模拟回顾。Sprint Backlog 包含以下工作项：${plannedItemsString}。请生成一个包含三个部分（成果总结、挑战分析、改进建议）的总结。`;
+                try {
+                    const response = await callGeminiAPI(prompt);
+                    sprintReviewContent.innerHTML = `<p>${response}</p>`;
+                    sprintReviewContent.classList.remove('hidden');
+                } catch (error) {
+                    sprintReviewContent.innerHTML = `<p>API调用失败：API密钥无效或缺失。请确保在Canvas环境中已正确配置API密钥。</p>`;
+                    sprintReviewContent.classList.remove('hidden');
+                    console.error('Gemini API Error:', error);
+                } finally {
+                    sprintReviewBtn.innerHTML = '✨ 生成 Sprint 回顾';
+                    sprintReviewBtn.disabled = false;
+                }
+            });
+            
+            generateBacklogBtn.addEventListener('click', async () => {
+                const idea = productIdeaInput.value.trim();
+                if (!idea) {
+                    alert('请输入一个产品想法！');
+                    return;
+                }
+                
+                generateBacklogBtn.disabled = true;
+                generateSpinner.classList.remove('hidden');
+                generateText.textContent = '生成中...';
+                planSprintBtn.textContent = '规划 Sprint 1';
+                planSprintBtn.disabled = false;
+                sprintBacklogList.innerHTML = '';
+                sprintPlanned = false;
+                sprintReviewBtn.classList.add('hidden');
+                sprintReviewContent.classList.add('hidden');
+
+
+                const prompt = `根据这个产品想法：“${idea}”，生成一个包含3-6个核心功能的待办事项清单。对于每个功能，提供其用户价值（1-100分）和技术风险（1-100分）的估分。以JSON格式返回，不要包含任何其他文本。JSON Schema:
+                {
+                    "type": "ARRAY",
+                    "items": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "featureName": { "type": "STRING" },
+                            "userValue": { "type": "NUMBER" },
+                            "techRisk": { "type": "NUMBER" }
+                        },
+                        "propertyOrdering": ["featureName", "userValue", "techRisk"]
+                    }
+                }`;
+
+                try {
+                    const payload = {
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        "featureName": { "type": "STRING" },
+                                        "userValue": { "type": "NUMBER" },
+                                        "techRisk": { "type": "NUMBER" }
+                                    },
+                                    "propertyOrdering": ["featureName", "userValue", "techRisk"]
+                                }
+                            }
+                        }
+                    };
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                    
+                    let response = null;
+                    let retryCount = 0;
+                    const maxRetries = 5;
+                    const baseDelay = 1000;
+
+                    while (retryCount < maxRetries) {
+                        try {
+                            response = await fetch(apiUrl, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(payload)
+                            });
+                            if (response.status === 429) {
+                                throw new Error('Too Many Requests');
+                            }
+                             if (response.status === 401) {
+                                throw new Error('HTTP error! status: 401');
+                            }
+                            if (response.ok) {
+                                break;
+                            } else {
+                                throw new Error(`HTTP error! status: ${response.status}`);
+                            }
+                        } catch (error) {
+                            if (error.message.includes('Too Many Requests') && retryCount < maxRetries - 1) {
+                                const delay = baseDelay * Math.pow(2, retryCount);
+                                await new Promise(resolve => setTimeout(resolve, delay));
+                                retryCount++;
+                            } else {
+                                throw error;
+                            }
+                        }
+                    }
+
+                    if (!response || !response.ok) {
+                        const errorStatus = response ? response.status : null;
+                        if (errorStatus === 401) {
+                            alert('API调用失败：API密钥无效或缺失。请确保在Canvas环境中已正确配置API密钥。');
+                        } else {
+                            alert('抱歉，生成待办清单时出错。请检查您的输入并稍后再试。');
+                        }
+                        return;
+                    }
+
+                    const result = await response.json();
+                    const jsonString = result.candidates[0].content.parts[0].text;
+                    const parsedJson = JSON.parse(jsonString);
+
+                    if (Array.isArray(parsedJson)) {
+                        const newLabels = parsedJson.map(item => item.featureName);
+                        const newDataValue = parsedJson.map(item => item.userValue);
+                        const newDataRisk = parsedJson.map(item => item.techRisk);
+                        
+                        currentBacklogData = {
+                            labels: newLabels,
+                            datasets: [
+                                {
+                                    label: '用户价值',
+                                    data: newDataValue,
+                                    backgroundColor: 'rgba(124, 157, 150, 0.7)',
+                                    borderColor: 'rgba(124, 157, 150, 1)',
+                                    borderWidth: 1
+                                },
+                                {
+                                    label: '技术风险',
+                                    data: newDataRisk,
+                                    backgroundColor: 'rgba(224, 167, 94, 0.7)',
+                                    borderColor: 'rgba(224, 167, 94, 1)',
+                                    borderWidth: 1
+                                }
+                            ]
+                        };
+                        sprintChart.data = currentBacklogData;
+                        sprintChart.update();
+                    } else {
+                        throw new Error('Unexpected JSON format from API');
+                    }
+                } catch (error) {
+                    console.error('Gemini API Error:', error);
+                    alert('抱歉，生成待办清单时出错。请检查您的输入并稍后再试。');
+                } finally {
+                    generateBacklogBtn.disabled = false;
+                    generateSpinner.classList.add('hidden');
+                    generateText.textContent = '✨ 生成产品待办清单';
+                }
+            });
+
+            async function callGeminiAPI(prompt) {
+                let chatHistory = [];
+                chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+                const payload = { contents: chatHistory };
+                const apiKey = ""
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                
+                let response = null;
+                let retryCount = 0;
+                const maxRetries = 5;
+                const baseDelay = 1000;
+
+                while (retryCount < maxRetries) {
+                    try {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        if (response.status === 429) {
+                            throw new Error('Too Many Requests');
+                        }
+                        if (response.status === 401) {
+                            throw new Error('HTTP error! status: 401');
+                        }
+                        if (response.ok) {
+                            break;
+                        } else {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+                    } catch (error) {
+                        if (error.message.includes('Too Many Requests') && retryCount < maxRetries - 1) {
+                            const delay = baseDelay * Math.pow(2, retryCount);
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            retryCount++;
+                        } else {
+                            throw error;
+                        }
+                    }
+                }
+
+                if (!response || !response.ok) {
+                    const errorStatus = response ? response.status : null;
+                    if (errorStatus === 401) {
+                        throw new Error('API密钥无效或缺失。请确保在Canvas环境中已正确配置API密钥。');
+                    } else {
+                        throw new Error('API call failed after multiple retries.');
+                    }
+                }
+                
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    return result.candidates[0].content.parts[0].text;
+                } else {
+                    throw new Error('Unexpected API response structure or no content.');
+                }
+            }
+        });
+    </script>
+</body>
+</html>
